@@ -16,15 +16,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@f40ffcd9367d9f12939873eb1018b921a783ffaa
         with:
           version: ${{ env.PNPM_VERSION }}
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: 'pnpm'
@@ -40,31 +40,28 @@ jobs:
 
       - name: Check for TODO comments
         run: |
-          TODO_COUNT=$(grep -r "TODO" src/ --include="*.ts" --include="*.tsx" | wc -l)
+          # act 用 bash -e -o pipefail 执行：grep 零匹配返回 1 会经 $(...|wc) 的赋值透传杀死脚本——grep 必须自带 || true
+          TODO_COUNT=$( { grep -r "TODO" src/ --include="*.ts" --include="*.tsx" || true; } | wc -l )
           echo "Found $TODO_COUNT TODO comments"
           echo "TODO_COUNT=$TODO_COUNT" >> $GITHUB_ENV
-
-      - name: Report TODO comments
-        if: env.TODO_COUNT > 0
-        run: |
-          echo "## TODO Comments Found" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          grep -rn "TODO" src/ --include="*.ts" --include="*.tsx" >> $GITHUB_STEP_SUMMARY || true
+          if [ "${TODO_COUNT//[[:space:]]/}" -gt 0 ] 2>/dev/null; then
+            { echo "## TODO Comments Found"; echo ""; grep -rn "TODO" src/ --include="*.ts" --include="*.tsx" || true; } >> $GITHUB_STEP_SUMMARY || true
+          fi
 
   complexity:
     name: Code Complexity Analysis
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@f40ffcd9367d9f12939873eb1018b921a783ffaa
         with:
           version: ${{ env.PNPM_VERSION }}
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: 'pnpm'
@@ -72,16 +69,24 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Install complexity tools
-        run: pnpm install -g eslint-complexity-report
+      # 原来这里 `pnpm install -g eslint-complexity-report`——该包在 npm 上不存在（404），
+      # 且后续 Analyze 步骤只用仓内 eslint，坏安装已删除（2026-12-29）。
 
       - name: Analyze complexity
         run: |
           pnpm exec eslint src/ --format json --output-file eslint-complexity.json || true
 
       - name: Upload complexity report
-        uses: actions/upload-artifact@v4
-        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: (always()) && github.server_url == 'https://github.com'
+        with:
+          name: complexity-report
+          path: eslint-complexity.json
+          retention-days: 7
+      # 产物按平台分流：官方 @v4 把非 github.com 的服务端判为 GHES 并直接报错；不能用 @v3（GitHub 在任务启动前就拒绝引用 @v3 的工作流）
+      - name: Upload complexity report (Gitea)
+        uses: ChristopherHX/gitea-upload-artifact@81f940d004763f986ba3582c007fd842dd5cb0d7
+        if: (always()) && github.server_url != 'https://github.com'
         with:
           name: complexity-report
           path: eslint-complexity.json
@@ -92,15 +97,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@f40ffcd9367d9f12939873eb1018b921a783ffaa
         with:
           version: ${{ env.PNPM_VERSION }}
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: 'pnpm'
@@ -116,8 +121,16 @@ jobs:
           jscpd src/ --format json --output jscpd-report.json --threshold 10 || true
 
       - name: Upload duplicate code report
-        uses: actions/upload-artifact@v4
-        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: (always()) && github.server_url == 'https://github.com'
+        with:
+          name: duplicate-code-report
+          path: jscpd-report.json
+          retention-days: 7
+      # 产物按平台分流：官方 @v4 把非 github.com 的服务端判为 GHES 并直接报错；不能用 @v3（GitHub 在任务启动前就拒绝引用 @v3 的工作流）
+      - name: Upload duplicate code report (Gitea)
+        uses: ChristopherHX/gitea-upload-artifact@81f940d004763f986ba3582c007fd842dd5cb0d7
+        if: (always()) && github.server_url != 'https://github.com'
         with:
           name: duplicate-code-report
           path: jscpd-report.json
@@ -128,15 +141,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@f40ffcd9367d9f12939873eb1018b921a783ffaa
         with:
           version: ${{ env.PNPM_VERSION }}
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: 'pnpm'
@@ -151,8 +164,18 @@ jobs:
         run: pnpm outdated --json > pnpm-outdated.json || true
 
       - name: Upload audit reports
-        uses: actions/upload-artifact@v4
-        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: (always()) && github.server_url == 'https://github.com'
+        with:
+          name: dependency-audit-reports
+          path: |
+            pnpm-audit.json
+            pnpm-outdated.json
+          retention-days: 7
+      # 产物按平台分流：官方 @v4 把非 github.com 的服务端判为 GHES 并直接报错；不能用 @v3（GitHub 在任务启动前就拒绝引用 @v3 的工作流）
+      - name: Upload audit reports (Gitea)
+        uses: ChristopherHX/gitea-upload-artifact@81f940d004763f986ba3582c007fd842dd5cb0d7
+        if: (always()) && github.server_url != 'https://github.com'
         with:
           name: dependency-audit-reports
           path: |
@@ -165,15 +188,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@f40ffcd9367d9f12939873eb1018b921a783ffaa
         with:
           version: ${{ env.PNPM_VERSION }}
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: 'pnpm'
@@ -199,15 +222,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@f40ffcd9367d9f12939873eb1018b921a783ffaa
         with:
           version: ${{ env.PNPM_VERSION }}
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: 'pnpm'
